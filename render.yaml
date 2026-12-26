@@ -1,0 +1,39 @@
+# Render Blueprint for Dot Duel FastAPI Backend (no Docker)
+services:
+  - type: web
+    name: dot-duel-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    # --workers 1 keeps in-memory WebSocket rooms in a single process.
+    # --ws-ping-interval/timeout keeps idle WebSocket connections alive behind Render's proxy.
+    startCommand: uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*' --ws-ping-interval 25 --ws-ping-timeout 25
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dot-duel-db
+          property: connectionString
+      # Exact Vercel production URL (comma-separated if multiple domains, no trailing slash)
+      # Example: https://dot-duel.vercel.app
+      - key: CORS_ORIGINS
+        sync: false
+      # Optional regex for Vercel preview URLs
+      # Example: ^https://dot-duel(-[a-z0-9-]+)?\.vercel\.app$
+      - key: CORS_ORIGIN_REGEX
+        sync: false
+      - key: ROOM_RECONNECT_GRACE_SECONDS
+        value: "120"
+      - key: ROOM_TTL_MINUTES
+        value: "180"
+
+databases:
+  - name: dot-duel-db
+    plan: free
+    databaseName: dot_duel
+    user: dot_duel

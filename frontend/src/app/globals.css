@@ -1,0 +1,172 @@
+@import "tailwindcss";
+
+:root,
+html[data-theme="neon-dark"] {
+  --font-display: "Space Grotesk Variable", "Space Grotesk";
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono";
+  --bg-canvas: #10131c;
+  --bg-panel: #191e2a;
+  --bg-panel-elevated: #202636;
+  --border-subtle: #303747;
+  --border-strong: #434d63;
+  --text-primary: #f4f6fc;
+  --text-secondary: #9ba7bb;
+  --accent-p1: #5ee0e9;
+  --accent-p2: #ff7d9d;
+  --accent-victory: #fbbf24;
+  --dot-grid-color: rgba(155, 167, 187, 0.08);
+  --shadow-glow-p1: 0 0 24px rgba(94, 224, 233, 0.22);
+  --shadow-glow-p2: 0 0 24px rgba(255, 125, 157, 0.22);
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.32);
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  --bg-canvas: #f1f5f9;
+  --bg-panel: #ffffff;
+  --bg-panel-elevated: #f8fafc;
+  --border-subtle: #cbd5e1;
+  --border-strong: #94a3b8;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent-p1: #0891b2;
+  --accent-p2: #e11d48;
+  --accent-victory: #d97706;
+  --dot-grid-color: rgba(15, 23, 42, 0.07);
+  --shadow-glow-p1: 0 0 18px rgba(8, 145, 178, 0.16);
+  --shadow-glow-p2: 0 0 18px rgba(225, 29, 72, 0.16);
+  --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.08);
+  color-scheme: light;
+}
+
+html[data-theme="arcade"] {
+  --bg-canvas: #070a07;
+  --bg-panel: #0e140e;
+  --bg-panel-elevated: #141f14;
+  --border-subtle: #254026;
+  --border-strong: #3c693e;
+  --text-primary: #ebffed;
+  --text-secondary: #86b889;
+  --accent-p1: #4ade80;
+  --accent-p2: #f472b6;
+  --accent-victory: #facc15;
+  --dot-grid-color: rgba(74, 222, 128, 0.09);
+  --shadow-glow-p1: 0 0 26px rgba(74, 222, 128, 0.28);
+  --shadow-glow-p2: 0 0 26px rgba(244, 114, 182, 0.28);
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
+html[data-theme="notebook"] {
+  --bg-canvas: #ebe5d5;
+  --bg-panel: #f7f3e8;
+  --bg-panel-elevated: #fffdf7;
+  --border-subtle: #c8bfa8;
+  --border-strong: #9f947c;
+  --text-primary: #1f2937;
+  --text-secondary: #5b5548;
+  --accent-p1: #2563eb;
+  --accent-p2: #dc2626;
+  --accent-victory: #b45309;
+  --dot-grid-color: rgba(71, 125, 184, 0.14);
+  --shadow-glow-p1: 0 0 14px rgba(37, 99, 235, 0.14);
+  --shadow-glow-p2: 0 0 14px rgba(220, 38, 38, 0.14);
+  --shadow-card: 0 8px 20px rgba(31, 41, 55, 0.08);
+  color-scheme: light;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-display), system-ui, -apple-system, sans-serif;
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+
+  body {
+    background-image: radial-gradient(var(--dot-grid-color) 1px, transparent 1px);
+    background-size: 26px 26px;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--accent-victory);
+    outline-offset: 2px;
+  }
+}
+
+.font-mono-num {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek range slider for board sizes (3-30) and replay scrubber */
+input[type="range"].duel-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--border-subtle);
+  outline: none;
+}
+
+input[type="range"].duel-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--accent-p1);
+  border: 2px solid var(--bg-panel);
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(94, 224, 233, 0.45);
+  transition: transform 0.12s ease;
+}
+
+input[type="range"].duel-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+input[type="range"].duel-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--accent-p1);
+  border: 2px solid var(--bg-panel);
+  cursor: pointer;
+}
+
+/* Subtle CRT scanline sheen strictly for Retro Arcade theme */
+html[data-theme="arcade"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.12) 3px
+  );
+  z-index: 60;
+}
+
+/* Thin scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
