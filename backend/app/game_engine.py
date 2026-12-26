@@ -171,6 +171,18 @@ class GameEngine:
             return self.h_lines[self.h_index(row, col)] != 0
         return self.v_lines[self.v_index(row, col)] != 0
 
+    def box_uniform_owner(self, br: int, bc: int) -> int:
+        """Return 1 or 2 iff all 4 sides of box (br, bc) belong to the same player, else 0."""
+        top = self.h_lines[self.h_index(br, bc)]
+        if top == 0:
+            return 0
+        bottom = self.h_lines[self.h_index(br + 1, bc)]
+        left = self.v_lines[self.v_index(br, bc)]
+        right = self.v_lines[self.v_index(br, bc + 1)]
+        if top == bottom == left == right:
+            return top
+        return 0
+
     def apply_move(
         self,
         orientation: Orientation,
@@ -180,7 +192,12 @@ class GameEngine:
         timestamp: float | None = None,
         auto_move: bool = False,
     ) -> MoveRecord:
-        """Validate and apply a move, updating only adjacent boxes in O(1)."""
+        """Validate and apply a move, updating only adjacent boxes in O(1).
+
+        Same-color scoring rule: a completed square is filled and awards +1 point
+        (plus an extra turn) ONLY when all 4 sides belong to the same player.
+        Mixed-color closed squares stay unfilled and award 0 points.
+        """
         if self.status != "playing":
             raise InvalidMoveError("The game has already finished.", "game_finished")
 
@@ -208,7 +225,7 @@ class GameEngine:
         for br, bc in self.adjacent_boxes(orientation, row, col):
             b_idx = self.box_index(br, bc)
             self.box_edge_counts[b_idx] += 1
-            if self.box_edge_counts[b_idx] == 4:
+            if self.box_edge_counts[b_idx] == 4 and self.box_uniform_owner(br, bc) == mover:
                 self.boxes[b_idx] = mover
                 self.scores[mover] += 1
                 completed.append((br, bc))
@@ -284,23 +301,58 @@ class GameEngine:
                     valid.append(("v", r, c))
         return valid
 
+    def _box_existing_owner_status(self, br: int, bc: int) -> int:
+        """Return 0 if empty, 1/2 if all drawn edges belong to that player, or -1 if mixed."""
+        owners = (
+            self.h_lines[self.h_index(br, bc)],
+            self.h_lines[self.h_index(br + 1, bc)],
+            self.v_lines[self.v_index(br, bc)],
+            self.v_lines[self.v_index(br, bc + 1)],
+        )
+        found = 0
+        for o in owners:
+            if o == 0:
+                continue
+            if found == 0:
+                found = o
+            elif found != o:
+                return -1
+        return found
+
     def pick_timeout_move(self) -> tuple[Orientation, int, int] | None:
         """Pick a fair valid move when an online turn timer expires."""
         valid = self.get_valid_moves()
         if not valid:
             return None
-        # Prefer completing a box, then a safe edge, else random valid edge
-        best_capture: list[tuple[Orientation, int, int]] = []
+        mover = self.current_player
+        opponent = 2 if mover == 1 else 1
+        capture_own: list[tuple[Orientation, int, int]] = []
+        block_opp: list[tuple[Orientation, int, int]] = []
         safe: list[tuple[Orientation, int, int]] = []
         for ori, r, c in valid:
             adj = self.adjacent_boxes(ori, r, c)
-            counts = [self.box_edge_counts[self.box_index(br, bc)] for br, bc in adj]
-            if any(cnt == 3 for cnt in counts):
-                best_capture.append((ori, r, c))
-            elif all(cnt < 2 for cnt in counts):
+            can_score = False
+            can_block = False
+            creates_opp_chance = False
+            for br, bc in adj:
+                cnt = self.box_edge_counts[self.box_index(br, bc)]
+                st = self._box_existing_owner_status(br, bc)
+                if cnt == 3 and st == mover:
+                    can_score = True
+                elif cnt == 3 and st == opponent:
+                    can_block = True
+                elif cnt == 2 and st == opponent:
+                    creates_opp_chance = True
+            if can_score:
+                capture_own.append((ori, r, c))
+            elif can_block:
+                block_opp.append((ori, r, c))
+            elif not creates_opp_chance:
                 safe.append((ori, r, c))
-        if best_capture:
-            return random.choice(best_capture)
+        if capture_own:
+            return random.choice(capture_own)
+        if block_opp:
+            return random.choice(block_opp)
         if safe:
             return random.choice(safe)
         return random.choice(valid)

@@ -1,4 +1,4 @@
-# Render Blueprint for Dot Duel FastAPI Backend (no Docker)
+# Render Blueprint for Dot Duel FastAPI Backend (no Docker, Neon Lakebase Postgres)
 services:
   - type: web
     name: dot-duel-api
@@ -15,14 +15,15 @@ services:
         value: production
       - key: PYTHON_VERSION
         value: 3.12.7
+      # Neon Lakebase Postgres pooled connection string (contains `-pooler` in hostname)
       - key: DATABASE_URL
-        fromDatabase:
-          name: dot-duel-db
-          property: connectionString
-      # Exact Vercel production URL (comma-separated if multiple domains, no trailing slash)
-      # Example: https://dot-duel.vercel.app
-      - key: CORS_ORIGINS
         sync: false
+      # Neon Lakebase Postgres direct connection string (no `-pooler`, used for startup schema DDL)
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      # Exact Vercel production URL (comma-separated if multiple domains, no trailing slash)
+      - key: CORS_ORIGINS
+        value: https://dot-duel-omega.vercel.app
       # Optional regex for Vercel preview URLs
       # Example: ^https://dot-duel(-[a-z0-9-]+)?\.vercel\.app$
       - key: CORS_ORIGIN_REGEX
@@ -31,9 +32,3 @@ services:
         value: "120"
       - key: ROOM_TTL_MINUTES
         value: "180"
-
-databases:
-  - name: dot-duel-db
-    plan: free
-    databaseName: dot_duel
-    user: dot_duel

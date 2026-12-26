@@ -139,8 +139,10 @@ export function PlayerScorecards({
     );
   };
 
-  const p1Share = stats.capturedBoxes > 0 ? (scores[1] / (stats.capturedBoxes + stats.remainingBoxes)) * 100 : 0;
-  const p2Share = stats.capturedBoxes > 0 ? (scores[2] / (stats.capturedBoxes + stats.remainingBoxes)) * 100 : 0;
+  const totalBoardBoxes = stats.capturedBoxes + stats.mixedBoxes + stats.remainingBoxes;
+  const p1Share = totalBoardBoxes > 0 ? (scores[1] / totalBoardBoxes) * 100 : 0;
+  const p2Share = totalBoardBoxes > 0 ? (scores[2] / totalBoardBoxes) * 100 : 0;
+  const mixedShare = totalBoardBoxes > 0 ? (stats.mixedBoxes / totalBoardBoxes) * 100 : 0;
 
   return (
     <div className="space-y-2">
@@ -166,6 +168,13 @@ export function PlayerScorecards({
               backgroundColor: player1.color,
             }}
           />
+          <div
+            className="h-full transition-all duration-300 ease-out bg-[var(--border-strong)]/60"
+            style={{
+              width: `${mixedShare}%`,
+            }}
+            title={`${stats.mixedBoxes} mixed-color unscored`}
+          />
           <div className="h-full flex-1 bg-transparent" />
           <div
             className="h-full transition-all duration-300 ease-out"
@@ -177,7 +186,8 @@ export function PlayerScorecards({
         </div>
         <div className="flex items-center justify-between text-[10px] sm:text-[11px] font-mono-num text-[var(--text-secondary)]">
           <span>
-            {stats.capturedBoxes}/{stats.capturedBoxes + stats.remainingBoxes} boxes ({stats.completionPct}%)
+            {stats.capturedBoxes} scored
+            {stats.mixedBoxes > 0 ? ` • ${stats.mixedBoxes} mixed` : ""} • {stats.remainingBoxes} open ({stats.completionPct}%)
           </span>
           <span>{stats.remainingMoves} moves left</span>
         </div>

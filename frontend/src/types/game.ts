@@ -49,6 +49,7 @@ export interface BoardState {
 
 export interface BoardStats {
   capturedBoxes: number;
+  mixedBoxes: number;
   remainingBoxes: number;
   totalMoves: number;
   remainingMoves: number;

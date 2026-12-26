@@ -123,6 +123,41 @@ export function getEdgeFromDots(
   return { orientation: "v", row, col: c1 };
 }
 
+/**
+ * Returns 1 or 2 iff all 4 sides of box (br, bc) belong to the same player, else 0.
+ */
+export function getBoxUniformOwner(state: BoardState, br: number, bc: number): 0 | 1 | 2 {
+  const top = state.hLines[hIndex(state.size, br, bc)];
+  if (top === 0) return 0;
+  const bottom = state.hLines[hIndex(state.size, br + 1, bc)];
+  const left = state.vLines[vIndex(state.size, br, bc)];
+  const right = state.vLines[vIndex(state.size, br, bc + 1)];
+  if (top === bottom && top === left && top === right) {
+    return top as 1 | 2;
+  }
+  return 0;
+}
+
+/**
+ * Returns 0 if no sides are drawn yet, 1 or 2 if all drawn sides belong to that player,
+ * or -1 if the box already has mixed-color sides (cannot be filled or scored).
+ */
+export function getBoxEdgeUniformStatus(state: BoardState, br: number, bc: number): -1 | 0 | 1 | 2 {
+  const top = state.hLines[hIndex(state.size, br, bc)];
+  const bottom = state.hLines[hIndex(state.size, br + 1, bc)];
+  const left = state.vLines[vIndex(state.size, br, bc)];
+  const right = state.vLines[vIndex(state.size, br, bc + 1)];
+  let found: 0 | 1 | 2 = 0;
+  const sides = [top, bottom, left, right];
+  for (let i = 0; i < 4; i++) {
+    const o = sides[i];
+    if (o === 0) continue;
+    if (found === 0) found = o as 1 | 2;
+    else if (found !== o) return -1;
+  }
+  return found;
+}
+
 export interface ApplyMoveResult {
   state: BoardState;
   move: MoveRecord;
@@ -131,6 +166,10 @@ export interface ApplyMoveResult {
 /**
  * Pure immutable move application. Clones compact typed arrays and updates
  * ONLY the 1 or 2 adjacent boxes in O(1).
+ *
+ * Same-color scoring rule: a completed square is filled and awards +1 point
+ * (plus an extra turn) ONLY when all 4 sides belong to the same player.
+ * Mixed-color closed squares stay unfilled and award 0 points.
  */
 export function applyMove(
   state: BoardState,
@@ -166,7 +205,7 @@ export function applyMove(
     const bIdx = boxIndex(next.size, br, bc);
     const updatedCount = next.boxEdgeCounts[bIdx] + 1;
     next.boxEdgeCounts[bIdx] = updatedCount;
-    if (updatedCount === 4) {
+    if (updatedCount === 4 && getBoxUniformOwner(next, br, bc) === mover) {
       next.boxes[bIdx] = mover;
       next.scores[mover] += 1;
       completedBoxes.push([br, bc]);
@@ -235,7 +274,7 @@ export function applyMoveInPlace(
     const bIdx = boxIndex(state.size, br, bc);
     const updatedCount = state.boxEdgeCounts[bIdx] + 1;
     state.boxEdgeCounts[bIdx] = updatedCount;
-    if (updatedCount === 4) {
+    if (updatedCount === 4 && getBoxUniformOwner(state, br, bc) === mover) {
       state.boxes[bIdx] = mover;
       state.scores[mover] += 1;
       completedBoxes.push([br, bc]);
@@ -400,10 +439,17 @@ export function decodeCompactBoard(
 
 export function getBoardStats(state: BoardState, overrideMovesCount?: number): BoardStats {
   const capturedBoxes = state.scores[1] + state.scores[2];
-  const remainingBoxes = state.totalBoxes - capturedBoxes;
+  let mixedBoxes = 0;
+  for (let i = 0; i < state.boxEdgeCounts.length; i++) {
+    if (state.boxEdgeCounts[i] === 4 && state.boxes[i] === 0) {
+      mixedBoxes++;
+    }
+  }
+  const remainingBoxes = Math.max(0, state.totalBoxes - capturedBoxes - mixedBoxes);
   const totalMoves = overrideMovesCount ?? state.moves.length;
   const remainingMoves = Math.max(0, state.totalLines - totalMoves);
-  const completionPct = state.totalBoxes > 0 ? Math.round((capturedBoxes / state.totalBoxes) * 100) : 0;
+  const completionPct =
+    state.totalLines > 0 ? Math.round((totalMoves / state.totalLines) * 100) : 0;
   const p1Pct = capturedBoxes > 0 ? Math.round((state.scores[1] / capturedBoxes) * 100) : 50;
   const p2Pct = capturedBoxes > 0 ? 100 - p1Pct : 50;
   const p1BoardPct = state.totalBoxes > 0 ? Math.round((state.scores[1] / state.totalBoxes) * 100) : 0;
@@ -411,6 +457,7 @@ export function getBoardStats(state: BoardState, overrideMovesCount?: number): B
 
   return {
     capturedBoxes,
+    mixedBoxes,
     remainingBoxes,
     totalMoves,
     remainingMoves,

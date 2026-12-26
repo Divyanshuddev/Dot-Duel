@@ -248,13 +248,22 @@ export function VictoryModal({
               </div>
               <div>
                 <div className="font-mono-num text-sm font-semibold text-[var(--text-primary)]">
-                  {board.totalBoxes}
+                  {board.scores[1] + board.scores[2]}/{board.totalBoxes}
                 </div>
                 <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
-                  Boxes
+                  Scored
                 </div>
               </div>
             </div>
+
+            {board.totalBoxes - (board.scores[1] + board.scores[2]) > 0 && (
+              <div className="mt-2 text-center text-[11px] text-[var(--text-secondary)]">
+                Unscored mixed-color squares:{" "}
+                <strong className="font-mono-num text-[var(--text-primary)]">
+                  {board.totalBoxes - (board.scores[1] + board.scores[2])}
+                </strong>
+              </div>
+            )}
 
             {board.moves.some(Boolean) && (
               <div className="mt-2 flex items-center justify-between px-1 text-[11px] text-[var(--text-secondary)]">

@@ -67,6 +67,7 @@ Dot Duel/ (dot-duel/)
    - `vLines`: length `(N - 1) * N`, index `row * N + col`
    - `boxes`: length `(N - 1)^2`, index `row * (N - 1) + col`
    - On every move, inspect **only the 1 or 2 adjacent boxes** using incremental `boxEdgeCounts`.
+   - **Same-color square rule (active across all modes):** When a box hits 4 drawn edges, it is filled, awards `+1` point, and grants an extra turn **ONLY if all 4 sides belong to the same player** (`boxUniformOwner === mover`). Mixed-color closed squares stay unfilled (`boxes[i] = 0`) and award `0` points.
    - Keep `backend/app/game_engine.py` and `frontend/src/lib/gameEngine.ts` mathematically identical.
 2. **No Docker**: Never introduce a `Dockerfile` or `docker-compose.yml`. Use native `uv` (Render) and Next.js (Vercel).
 3. **No Board-Wide React Re-renders**: Keep panning, zooming, hover preview, line-draw animations, and box capture animations inside `BoardCanvas.tsx` refs and `requestAnimationFrame` (idle = 0% CPU).

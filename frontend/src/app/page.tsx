@@ -739,7 +739,7 @@ export default function HomePage() {
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1.5 text-[11px] text-[var(--text-secondary)]">
           <span>Click between dots or tap two adjacent dots</span>
           <span>•</span>
-          <span>Complete the 4th side to claim +1 box &amp; earn an extra turn</span>
+          <span>Complete all 4 sides in the same color to fill the box, score +1 &amp; earn an extra turn</span>
           <span>•</span>
           <span>Local &amp; AI modes work offline with autosave</span>
         </div>

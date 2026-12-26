@@ -4,18 +4,39 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 def normalize_database_url(raw_url: str) -> str:
-    """Normalize Render/Neon Postgres URLs for SQLAlchemy 2 + psycopg3."""
+    """Normalize Neon/Render Postgres URLs for SQLAlchemy 2 + psycopg3."""
     url = raw_url.strip()
+    if not url:
+        return url
     if url.startswith("postgres://"):
-        return "postgresql+psycopg://" + url[len("postgres://") :]
-    if url.startswith("postgresql://"):
-        return "postgresql+psycopg://" + url[len("postgresql://") :]
+        url = "postgresql+psycopg://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://") :]
+
+    # Ensure SSL for Neon endpoints if sslmode was omitted from the URL
+    if url.startswith("postgresql+psycopg://"):
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        if host.endswith(".neon.tech"):
+            query = dict(parse_qsl(parts.query, keep_blank_values=True))
+            if "sslmode" not in query:
+                query["sslmode"] = "require"
+                url = urlunsplit(parts._replace(query=urlencode(query)))
     return url
+
+
+def is_pooled_postgres_url(url: str) -> bool:
+    """Detect PgBouncer/Neon pooled endpoints (`-pooler` hostname suffix)."""
+    if not url.startswith("postgresql"):
+        return False
+    host = (urlsplit(url).hostname or "").lower()
+    return "-pooler" in host
 
 
 def _normalize_origin(origin: str) -> str:
@@ -32,7 +53,10 @@ class Settings(BaseSettings):
     )
 
     app_env: str = "development"
+    # Pooled URL for application query traffic (Neon `-pooler` hostname)
     database_url: str = "sqlite:///./dot_duel.db"
+    # Optional direct/unpooled URL for schema DDL / migrations (Neon `DATABASE_URL_UNPOOLED`)
+    database_url_unpooled: str = ""
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     cors_origin_regex: str = ""
     room_reconnect_grace_seconds: int = 120
@@ -45,6 +69,11 @@ class Settings(BaseSettings):
     @property
     def sqlalchemy_database_url(self) -> str:
         return normalize_database_url(self.database_url)
+
+    @property
+    def sqlalchemy_migration_url(self) -> str:
+        raw = self.database_url_unpooled.strip() or self.database_url
+        return normalize_database_url(raw)
 
     @property
     def cors_origin_list(self) -> list[str]:

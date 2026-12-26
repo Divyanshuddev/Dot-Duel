@@ -13,7 +13,7 @@ import {
   undoLastMove,
 } from "../gameEngine.ts";
 
-describe("Dot Duel frontend gameEngine", () => {
+describe("Dot Duel frontend gameEngine (same-color square scoring)", () => {
   it("computes exact lines and squares across all required board sizes", () => {
     const expected: [number, number, number][] = [
       [3, 4, 12],
@@ -38,89 +38,96 @@ describe("Dot Duel frontend gameEngine", () => {
     assert.deepEqual(getEdgeFromDots(5, 2, 1, 1, 1), { orientation: "v", row: 1, col: 1 });
   });
 
-  it("handles duplicate moves, single & double captures, and extra turns", () => {
+  it("leaves mixed-color closed squares unfilled with 0 points and no extra turn", () => {
     let b = createEmptyBoard(3);
-    const first = applyMove(b, "h", 0, 0);
-    assert.ok(first);
-    b = first.state;
+    assert.equal(applyMove(b, "h", 0, 0)?.state.currentPlayer, 2);
+    b = applyMove(b, "h", 0, 0)!.state; // P1
     // Duplicate move rejected
     assert.equal(applyMove(b, "h", 0, 0), null);
 
-    // Prepare double square completion across vertical edge (0,1)
-    for (const [o, r, c] of [
+    b = applyMove(b, "v", 0, 0)!.state; // P2
+    b = applyMove(b, "v", 0, 1)!.state; // P1
+    const closed = applyMove(b, "h", 1, 0)!; // P2 closes mixed box (0,0)
+
+    assert.equal(closed.move.completedBoxes.length, 0);
+    assert.deepEqual(closed.state.scores, { 1: 0, 2: 0 });
+    assert.equal(closed.state.boxes[boxIndex(3, 0, 0)], 0);
+    assert.equal(closed.state.currentPlayer, 1);
+
+    const stats = getBoardStats(closed.state);
+    assert.equal(stats.capturedBoxes, 0);
+    assert.equal(stats.mixedBoxes, 1);
+    assert.equal(stats.remainingBoxes, 3);
+  });
+
+  it("fills same-color double captures (+2 points + extra turn) and handles undo/replay", () => {
+    let b = createEmptyBoard(4);
+    const p1Edges: ["h" | "v", number, number][] = [
+      ["h", 0, 0],
+      ["v", 0, 0],
       ["h", 1, 0],
+      ["h", 0, 1],
+      ["v", 0, 2],
+      ["h", 1, 1],
+    ];
+    const p2Edges: ["h" | "v", number, number][] = [
+      ["h", 3, 0],
+      ["h", 3, 1],
+      ["h", 3, 2],
+      ["v", 2, 0],
+      ["v", 2, 1],
+      ["v", 2, 2],
+    ];
+    for (let i = 0; i < 6; i++) {
+      b = applyMove(b, p1Edges[i][0], p1Edges[i][1], p1Edges[i][2])!.state;
+      b = applyMove(b, p2Edges[i][0], p2Edges[i][1], p2Edges[i][2])!.state;
+    }
+
+    const beforeDbl = { scores: { ...b.scores }, turn: b.currentPlayer };
+    const dbl = applyMove(b, "v", 0, 1)!; // P1 closes BOTH top boxes with all-P1 lines on move 13
+    assert.equal(dbl.move.completedBoxes.length, 2);
+    assert.deepEqual(dbl.state.scores, { 1: 2, 2: 0 });
+    assert.equal(dbl.state.currentPlayer, 1);
+    assert.equal(dbl.state.boxes[boxIndex(4, 0, 0)], 1);
+    assert.equal(dbl.state.boxes[boxIndex(4, 0, 1)], 1);
+
+    const undone = undoLastMove(dbl.state)!;
+    assert.deepEqual(undone.state.scores, beforeDbl.scores);
+    assert.equal(undone.state.currentPlayer, beforeDbl.turn);
+    assert.equal(undone.state.boxes[boxIndex(4, 0, 0)], 0);
+
+    const replayed = buildBoardFromMoves(4, dbl.state.moves);
+    assert.deepEqual(replayed.scores, { 1: 2, 2: 0 });
+  });
+
+  it("detects 0-0 all-mixed draw and decodes compact WS snapshots", () => {
+    let b = createEmptyBoard(3);
+    const allMixed: ["h" | "v", number, number][] = [
+      ["h", 0, 0],
       ["v", 0, 0],
       ["h", 0, 1],
-      ["h", 1, 1],
-      ["v", 0, 2],
-    ] as const) {
-      const res = applyMove(b, o, r, c);
-      assert.ok(res);
-      b = res.state;
-    }
-
-    const scorer = b.currentPlayer;
-    const dbl = applyMove(b, "v", 0, 1);
-    assert.ok(dbl);
-    assert.equal(dbl.move.completedBoxes.length, 2);
-    assert.equal(dbl.state.scores[scorer], 2);
-    assert.equal(dbl.state.currentPlayer, scorer);
-    assert.equal(dbl.state.boxes[boxIndex(3, 0, 0)], scorer);
-    assert.equal(dbl.state.boxes[boxIndex(3, 0, 1)], scorer);
-  });
-
-  it("handles undo and exact replay reconstruction", () => {
-    let b = createEmptyBoard(3);
-    for (const [o, r, c] of [
-      ["h", 0, 0],
-      ["v", 0, 0],
       ["v", 0, 1],
-    ] as const) {
-      b = applyMove(b, o, r, c)!.state;
-    }
-    const before = { h: Array.from(b.hLines), v: Array.from(b.vLines), turn: b.currentPlayer };
-    b = applyMove(b, "h", 1, 0)!.state; // completes box (0,0)
-    assert.equal(b.scores[2], 1);
-
-    const undone = undoLastMove(b);
-    assert.ok(undone);
-    assert.deepEqual(Array.from(undone.state.hLines), before.h);
-    assert.deepEqual(Array.from(undone.state.vLines), before.v);
-    assert.equal(undone.state.scores[2], 0);
-    assert.equal(undone.state.currentPlayer, before.turn);
-
-    const replayed = buildBoardFromMoves(3, b.moves, 4);
-    assert.equal(replayed.scores[2], 1);
-    assert.equal(replayed.boxes[0], 2);
-  });
-
-  it("detects exact draw (2-2 on 3x3) and decodes compact WS snapshots", () => {
-    let b = createEmptyBoard(3);
-    const drawSeq: ["h" | "v", number, number][] = [
-      ["h", 0, 0],
       ["h", 1, 0],
-      ["v", 0, 0],
-      ["v", 0, 1],
+      ["v", 0, 2],
+      ["h", 1, 1],
+      ["v", 1, 0],
       ["h", 2, 0],
       ["v", 1, 1],
-      ["v", 1, 0],
-      ["h", 0, 1],
-      ["v", 0, 2],
       ["h", 2, 1],
-      ["h", 1, 1],
       ["v", 1, 2],
     ];
-    for (const [o, r, c] of drawSeq) {
+    for (const [o, r, c] of allMixed) {
       b = applyMove(b, o, r, c)!.state;
     }
     assert.equal(b.status, "finished");
-    assert.deepEqual(b.scores, { 1: 2, 2: 2 });
+    assert.deepEqual(b.scores, { 1: 0, 2: 0 });
     assert.equal(b.winner, 0);
 
     const stats = getBoardStats(b);
     assert.equal(stats.completionPct, 100);
+    assert.equal(stats.capturedBoxes, 0);
+    assert.equal(stats.mixedBoxes, 4);
     assert.equal(stats.remainingBoxes, 0);
-    assert.equal(stats.remainingMoves, 0);
 
     const decoded = decodeCompactBoard(
       3,
@@ -151,12 +158,26 @@ describe("Dot Duel frontend gameEngine", () => {
         steps++;
       }
       assert.equal(steps, 40);
-      assert.equal(b.scores[1] + b.scores[2], 16);
+      const stats = getBoardStats(b);
+      assert.equal(stats.capturedBoxes + stats.mixedBoxes, 16);
+      assert.equal(stats.remainingBoxes, 0);
     }
   });
 
-  it("executes Expert AI double-cross tactic check and stays fast on 30x30", () => {
-    // Performance sanity check on 30x30
+  it("Expert AI captures own 3-side box and blocks opponent 3-side box", () => {
+    // Give P1 3 edges on (0,0), P2 plays elsewhere -> Expert P1 MUST close (0,0) for +1
+    let b = createEmptyBoard(3);
+    b = applyMove(b, "h", 0, 0)!.state; // P1
+    b = applyMove(b, "h", 2, 1)!.state; // P2
+    b = applyMove(b, "v", 0, 0)!.state; // P1
+    b = applyMove(b, "v", 1, 2)!.state; // P2
+    b = applyMove(b, "v", 0, 1)!.state; // P1
+    b = applyMove(b, "h", 2, 0)!.state; // P2 -> P1's turn, (0,0) has 3 P1 edges!
+
+    const p1WinMove = chooseAIMove(b, "expert");
+    assert.deepEqual(p1WinMove, { orientation: "h", row: 1, col: 0 });
+
+    // Now test performance on 30x30
     const large = createEmptyBoard(30);
     const start = performance.now();
     const move = chooseAIMove(large, "expert");

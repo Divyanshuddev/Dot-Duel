@@ -29,6 +29,35 @@ def reset_db():
     yield
 
 
+def test_neon_url_normalization_and_pooling(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.config import is_pooled_postgres_url, normalize_database_url
+
+    pooled = "postgres://u:p@ep-cool-pooler.us-east-2.aws.neon.tech/neondb"
+    direct = "postgresql://u:p@ep-cool.us-east-2.aws.neon.tech/neondb"
+
+    norm_pooled = normalize_database_url(pooled)
+    norm_direct = normalize_database_url(direct)
+
+    assert norm_pooled == "postgresql+psycopg://u:p@ep-cool-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
+    assert norm_direct == "postgresql+psycopg://u:p@ep-cool.us-east-2.aws.neon.tech/neondb?sslmode=require"
+    assert is_pooled_postgres_url(norm_pooled) is True
+    assert is_pooled_postgres_url(norm_direct) is False
+
+    # Existing sslmode should be preserved untouched
+    already_ssl = "postgresql://u:p@ep-cool-pooler.us-east-2.aws.neon.tech/neondb?sslmode=verify-full"
+    assert "sslmode=verify-full" in normalize_database_url(already_ssl)
+
+    monkeypatch.setenv("DATABASE_URL", pooled)
+    monkeypatch.setenv("DATABASE_URL_UNPOOLED", direct)
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.sqlalchemy_database_url == norm_pooled
+        assert settings.sqlalchemy_migration_url == norm_direct
+    finally:
+        get_settings.cache_clear()
+
+
 def test_health_endpoint() -> None:
     with TestClient(app) as client:
         root_res = client.get("/")

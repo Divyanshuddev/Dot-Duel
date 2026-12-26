@@ -1,4 +1,4 @@
-"""Unit tests for the pure Python Dots & Boxes game engine."""
+"""Unit tests for the pure Python Dots & Boxes game engine (same-color square scoring)."""
 
 from __future__ import annotations
 
@@ -71,62 +71,80 @@ def test_invalid_and_duplicate_moves_rejected() -> None:
     assert wrong_turn.value.code == "wrong_turn"
 
 
-def test_single_square_completion_awards_point_and_extra_turn() -> None:
+def test_mixed_color_square_stays_unfilled_with_zero_points_and_no_extra_turn() -> None:
     engine = GameEngine(size=3)
     engine.apply_move("h", 0, 0)  # P1
     engine.apply_move("v", 0, 0)  # P2
     engine.apply_move("v", 0, 1)  # P1
-    m4 = engine.apply_move("h", 1, 0)  # P2 closes box (0,0)
+    m4 = engine.apply_move("h", 1, 0)  # P2 closes box (0,0) with mixed edges (P1 & P2)
 
     assert m4.player == 2
-    assert m4.completed_boxes == ((0, 0),)
-    assert m4.next_player == 2
-    assert engine.current_player == 2
-    assert engine.scores == {1: 0, 2: 1}
-    assert engine.boxes[engine.box_index(0, 0)] == 2
+    assert m4.completed_boxes == ()
+    assert m4.next_player == 1
+    assert engine.current_player == 1
+    assert engine.scores == {1: 0, 2: 0}
+    assert engine.boxes[engine.box_index(0, 0)] == 0
+    assert engine.box_edge_counts[engine.box_index(0, 0)] == 4
 
 
-def test_double_square_completion_awards_two_points_and_extra_turn() -> None:
+def test_same_color_single_square_fills_awards_point_and_extra_turn() -> None:
     engine = GameEngine(size=3)
-    # Build top-left and top-right boxes leaving shared vertical edge (0,1) open
+    # Give P1 all 4 sides of box (0,0); P2 plays elsewhere
     engine.apply_move("h", 0, 0)  # P1
-    engine.apply_move("h", 1, 0)  # P2
+    engine.apply_move("h", 2, 1)  # P2 (unrelated box (1,1))
     engine.apply_move("v", 0, 0)  # P1
-    engine.apply_move("h", 0, 1)  # P2
-    engine.apply_move("h", 1, 1)  # P1
-    closing_player = engine.current_player
-    engine.apply_move("v", 0, 2)  # P2 -> both boxes now have 3 edges
-    # Next move by closing_player's opponent completes BOTH boxes!
-    scorer = engine.current_player
-    assert scorer != closing_player or engine.current_player in (1, 2)
+    engine.apply_move("v", 1, 2)  # P2
+    engine.apply_move("v", 0, 1)  # P1
+    engine.apply_move("h", 2, 0)  # P2
+    m7 = engine.apply_move("h", 1, 0)  # P1 closes box (0,0) with ALL P1 lines!
+
+    assert m7.player == 1
+    assert m7.completed_boxes == ((0, 0),)
+    assert m7.next_player == 1
+    assert engine.current_player == 1
+    assert engine.scores == {1: 1, 2: 0}
+    assert engine.boxes[engine.box_index(0, 0)] == 1
+
+
+def test_same_color_double_square_awards_two_points_and_extra_turn() -> None:
+    engine = GameEngine(size=3)
+    # P1 plays the 5 bottom edges (moves 1,3,5,7,9,11? Wait: 5 bottom + 7 top = 12 total -> P2 gets 7 edges on even moves!)
+    p1_edges = [("h", 2, 0), ("h", 2, 1), ("v", 1, 0), ("v", 1, 1), ("v", 1, 2)]
+    p2_edges = [("h", 0, 0), ("v", 0, 0), ("h", 1, 0), ("h", 0, 1), ("v", 0, 2), ("h", 1, 1)]
+    for i in range(5):
+        engine.apply_move(*p1_edges[i])  # P1
+        engine.apply_move(*p2_edges[i])  # P2
+    # Wait: move 11 is P1 — make P1 play (h,1,1) instead? No, bottom needs 5 edges; use 4x4 so P1 has an extra edge!
+    engine = GameEngine(size=4)
+    # On 4x4 (24 lines): give P1 7 edges around (0,0) and (0,1), P2 plays 6 unrelated edges in row 2
+    p1_seq = [("h", 0, 0), ("v", 0, 0), ("h", 1, 0), ("h", 0, 1), ("v", 0, 2), ("h", 1, 1)]
+    p2_seq = [("h", 3, 0), ("h", 3, 1), ("h", 3, 2), ("v", 2, 0), ("v", 2, 1), ("v", 2, 2)]
+    for i in range(6):
+        engine.apply_move(*p1_seq[i])  # P1
+        engine.apply_move(*p2_seq[i])  # P2
+    # Now it is P1's turn (move 13), and (v,0,1) closes BOTH (0,0) and (0,1) with ALL P1 edges!
     m = engine.apply_move("v", 0, 1)
 
     assert set(m.completed_boxes) == {(0, 0), (0, 1)}
-    assert engine.scores[scorer] == 2
-    assert engine.current_player == scorer
+    assert m.next_player == 1
+    assert engine.current_player == 1
+    assert engine.scores == {1: 2, 2: 0}
+    assert engine.boxes[engine.box_index(0, 0)] == 1
+    assert engine.boxes[engine.box_index(0, 1)] == 1
 
 
 def test_complete_game_winner_detection_and_replay() -> None:
     engine = GameEngine(size=3)
-    # Deterministic sequence where one player wins 3-1
     while engine.status == "playing":
-        # Pick any capture move first to ensure clean finish
-        moves = engine.get_valid_moves()
-        chosen = moves[0]
-        for ori, r, c in moves:
-            adj = engine.adjacent_boxes(ori, r, c)
-            if any(engine.box_edge_counts[engine.box_index(br, bc)] == 3 for br, bc in adj):
-                chosen = (ori, r, c)
-                break
+        chosen = engine.get_valid_moves()[0]
         engine.apply_move(*chosen)
 
     assert engine.status == "finished"
     assert engine.moves_count == 12
-    assert engine.scores[1] + engine.scores[2] == 4
+    assert engine.scores[1] + engine.scores[2] <= 4
     expected_winner = 1 if engine.scores[1] > engine.scores[2] else (2 if engine.scores[2] > engine.scores[1] else 0)
     assert engine.winner == expected_winner
 
-    # Replay must match identically
     replayed = GameEngine.from_moves(3, engine.export_moves())
     assert replayed.to_compact_state()["hLines"] == engine.to_compact_state()["hLines"]
     assert replayed.to_compact_state()["vLines"] == engine.to_compact_state()["vLines"]
@@ -135,94 +153,45 @@ def test_complete_game_winner_detection_and_replay() -> None:
     assert replayed.winner == engine.winner
 
 
-def test_draw_detection() -> None:
+def test_draw_detection_when_all_boxes_mixed() -> None:
     engine = GameEngine(size=3)
-    # Carefully drive a 2-2 draw on 3x3:
-    # Fill box (0,0) for P1, (0,1) for P2, (1,0) for P1, (1,1) for P2
-    script = [
+    # Alternating simple order yields 0-0 draw (every box contains both P1 and P2 lines)
+    all_mixed = [
         ("h", 0, 0),  # P1
-        ("h", 0, 1),  # P2
-        ("v", 0, 0),  # P1
+        ("v", 0, 0),  # P2
+        ("h", 0, 1),  # P1
+        ("v", 0, 1),  # P2
+        ("h", 1, 0),  # P1
         ("v", 0, 2),  # P2
+        ("h", 1, 1),  # P1
+        ("v", 1, 0),  # P2
         ("h", 2, 0),  # P1
-        ("h", 2, 1),  # P2
-        ("v", 1, 0),  # P1
+        ("v", 1, 1),  # P2
+        ("h", 2, 1),  # P1
         ("v", 1, 2),  # P2
-        # Remaining cross edges: (h,1,0), (h,1,1), (v,0,1), (v,1,1)
-        # Currently all 4 boxes have 2 edges.
-        ("h", 1, 0),  # P1 opens (0,0) & (1,0) -> both 3 edges
-        ("v", 0, 1),  # P2 closes (0,0) -> P2=1, extra turn
-        ("v", 1, 1),  # P2 closes (1,0) -> P2=2, extra turn
-        ("h", 1, 1),  # P2 closes (0,1) & (1,1) -> P2=4 (wait!)
     ]
-    for ori, r, c in script:
+    for ori, r, c in all_mixed:
         engine.apply_move(ori, r, c)
     assert engine.status == "finished"
-    assert engine.scores == {1: 0, 2: 4}
-    assert engine.winner == 2
-
-    # Now construct an exact 2-2 draw!
-    draw_engine = GameEngine(size=3)
-    draw_script = [
-        ("h", 0, 0),  # P1
-        ("h", 0, 1),  # P2
-        ("v", 0, 0),  # P1
-        ("v", 0, 2),  # P2
-        ("h", 2, 0),  # P1
-        ("h", 2, 1),  # P2
-        ("v", 1, 0),  # P1
-        ("v", 1, 2),  # P2
-        ("h", 1, 0),  # P1 opens left two boxes
-        ("v", 0, 1),  # P2 captures (0,0) -> P2=1, P2 moves again
-        ("h", 1, 1),  # P2 captures (0,1) -> P2=2, P2 moves again
-        ("v", 1, 1),  # P2 captures (1,0) & (1,1) -> Wait, P2 takes all 4!
-    ]
-    # To achieve a real 2-2 draw: make P1 take 2 boxes BEFORE P2 takes the last 2!
-    draw_engine = GameEngine(size=3)
-    exact_draw = [
-        ("h", 0, 0),  # P1: (0,0)=1
-        ("h", 1, 0),  # P2: (0,0)=2, (1,0)=1
-        ("v", 0, 0),  # P1: (0,0)=3
-        ("v", 0, 1),  # P2: CLOSES (0,0) -> P2=1, extra turn
-        ("v", 1, 0),  # P2: (1,0)=2
-        ("h", 2, 0),  # P1: (1,0)=3
-        ("v", 1, 1),  # P2: CLOSES (1,0) -> P2=2, extra turn
-        ("h", 0, 1),  # P2: (0,1)=2
-        ("h", 1, 1),  # P1: (0,1)=3, (1,1)=2
-        ("v", 0, 2),  # P2: CLOSES (0,1) -> P2=3! Need P1 to close.
-    ]
-    # Simpler: put P1 on move 9
-    draw_engine = GameEngine(size=3)
-    exact_draw_2_2 = [
-        ("h", 0, 0),  # P1
-        ("h", 1, 0),  # P2
-        ("v", 0, 0),  # P1
-        ("v", 0, 1),  # P2 closes (0,0) => P2=1, extra
-        ("h", 2, 0),  # P2
-        ("v", 1, 1),  # P1
-        ("v", 1, 0),  # P2 closes (1,0) => P2=2, extra
-        ("h", 0, 1),  # P2 (0,1)=2
-        ("v", 0, 2),  # P1 (0,1)=3
-        ("h", 2, 1),  # P2 (1,1)=1
-        ("h", 1, 1),  # P1 closes (0,1) => P1=1, extra
-        ("v", 1, 2),  # P1 closes (1,1) => P1=2, done!
-    ]
-    for ori, r, c in exact_draw_2_2:
-        draw_engine.apply_move(ori, r, c)
-    assert draw_engine.status == "finished"
-    assert draw_engine.scores == {1: 2, 2: 2}
-    assert draw_engine.winner == 0
+    assert engine.scores == {1: 0, 2: 0}
+    assert engine.winner == 0
+    assert all(owner == 0 for owner in engine.boxes)
 
 
-def test_undo_restores_exact_previous_state() -> None:
+def test_undo_restores_exact_previous_state_for_same_color_and_mixed() -> None:
     engine = GameEngine(size=3)
-    engine.apply_move("h", 0, 0)
-    engine.apply_move("v", 0, 0)
-    engine.apply_move("v", 0, 1)
+    # Same-color box capture for P1 + undo
+    engine.apply_move("h", 0, 0)  # P1
+    engine.apply_move("h", 2, 1)  # P2
+    engine.apply_move("v", 0, 0)  # P1
+    engine.apply_move("v", 1, 2)  # P2
+    engine.apply_move("v", 0, 1)  # P1
+    engine.apply_move("h", 2, 0)  # P2
     snap_before = engine.to_compact_state()
-    engine.apply_move("h", 1, 0)  # P2 completes box (0,0)
-    assert engine.scores[2] == 1
-    assert engine.current_player == 2
+
+    engine.apply_move("h", 1, 0)  # P1 completes box (0,0)
+    assert engine.scores == {1: 1, 2: 0}
+    assert engine.current_player == 1
 
     undone = engine.undo_last_move()
     assert undone is not None
@@ -232,4 +201,4 @@ def test_undo_restores_exact_previous_state() -> None:
     assert snap_after["vLines"] == snap_before["vLines"]
     assert snap_after["boxes"] == snap_before["boxes"]
     assert snap_after["scores"] == [0, 0]
-    assert snap_after["currentPlayer"] == 2
+    assert snap_after["currentPlayer"] == 1
